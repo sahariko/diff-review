@@ -36,7 +36,12 @@ function loadPlaywright() {
     const dir = fs.readdirSync(store).find((d) => /^playwright@/.test(d));
     if (dir) return require(path.join(store, dir, 'node_modules', 'playwright'));
   }
-  console.error('Playwright not found. Install it where it will not touch the repo:\n  npm i --no-save playwright && npx playwright install chromium\n(or run from a repo that already depends on it)');
+  // Shared install: survives fresh worktrees. Create once: mkdir -p ~/.cache/diff-review && npm i --prefix ~/.cache/diff-review playwright-core
+  const shared = createRequire(path.join(require('os').homedir(), '.cache', 'diff-review', 'noop.js'));
+  for (const name of ['playwright', 'playwright-core']) {
+    try { return shared(name); } catch {}
+  }
+  console.error('Playwright not found. Install it once, outside any repo:\n  mkdir -p ~/.cache/diff-review && npm i --prefix ~/.cache/diff-review playwright-core\n(or run from a repo that already depends on it)');
   process.exit(3);
 }
 
@@ -46,8 +51,13 @@ function loadPlaywright() {
   try {
     browser = await chromium.launch();
   } catch (err) {
-    console.error('Chromium would not start. Run: npx playwright install chromium\n' + String(err).split('\n')[0]);
-    process.exit(4);
+    // No matching bundled Chromium: use the system Chrome instead of downloading ~150 MB.
+    try {
+      browser = await chromium.launch({ channel: 'chrome' });
+    } catch {
+      console.error('No usable browser. Install Google Chrome, or run: npx playwright install chromium\n' + String(err).split('\n')[0]);
+      process.exit(4);
+    }
   }
   const page = await browser.newPage({
     viewport: { width: Number(opt.width || 390), height: Number(opt.height || 780) },
