@@ -14,6 +14,7 @@ A 500-line diff in a terminal is hard to read, and on a phone it's worse. `diff-
 - **A guide to the change.** A short summary, a "look closely" list ranked by risk, and a "safe to skim" list.
 - **Before/after screenshots** when the change affects how something looks.
 - **A diff made for reading.** Wrapped lines on a phone, unified or side by side on a wide screen (a toggle remembers your pick), collapsible files.
+- **A feedback loop on desktop.** Comment on lines, send them to Claude, get a reply and a fix on every thread, resolve, approve. The phone page stays read-only.
 
 Everything is generated from the real diff, in any git repo.
 
@@ -38,7 +39,7 @@ You need Node 18+ and Playwright. If the repo doesn't have them, the skill asks 
 /diff-review
 ```
 
-Claude reads the diff of your whole branch, writes the review notes, takes screenshots if the UI changed, builds the page and opens it.
+Claude reads the diff of your whole branch, writes the review notes, takes screenshots if the UI changed, builds the page and opens it. On desktop the page is a live review: see [Feedback loop](#feedback-loop-on-desktop).
 
 ## Usage
 
@@ -94,12 +95,31 @@ It applies to every review page, with or without review notes. See [review notes
 
 Code in the diff is colored by file type (keywords, strings, numbers, functions, types, comments) with [highlight.js](https://highlightjs.org), bundled into the page, so it works offline. Add and delete backgrounds stay. Each line is highlighted on its own, so a multi-line string or block comment can be colored wrong past its first line. Unknown file types stay plain. Files are highlighted when opened, so large diffs load fast.
 
+### Feedback loop on desktop
+
+Local mode serves the page from a small server on `127.0.0.1` (stopped when the session ends) instead of handing you a file. You review, Claude answers:
+
+1. **Comment.** Click a line number and write a comment. Threads live under the line, and you can edit your own messages.
+2. **Send.** The bar at the bottom sends your open comments to the Claude session that built the page. Claude fixes the code, replies on **every** thread (what it changed, or why not) and re-renders. The page reloads itself and threads follow their lines.
+3. **Resolve or push back.** A thread is *open* until Claude replies, then *addressed*. Click Resolve, or reply to reopen it and Send again.
+4. **Approve.** Unlocks when nothing is open. It ends the review, and Claude then follows your `onApprove` instruction, if you set one.
+
+`onApprove` is one plain-English line, such as `"Commit the fixes, push the branch and open a PR."`. Set it with the **On approve…** button, or by hand, in three places (strongest first):
+
+| Where | Scope |
+|---|---|
+| The ▾ next to Approve | This approval only. Nothing is saved |
+| `.diff-review.json` in the repo | That repo |
+| `~/.diff-review.json` | Every repo |
+
+Claude follows it with its normal permission prompts. Comments go on added and unchanged lines, and threads live in the server's memory, so they are gone when the review ends. The phone and remote pages stay read-only. To try it on a throwaway branch, run `bash tests/loop-sandbox.sh`. Details in [How it works](docs/how-it-works.md) and [Review notes](docs/review-notes.md).
+
 ### Local and remote
 
 | | Local | Remote |
 |---|---|---|
 | For | Reviewing at your computer | Reviewing on your phone, or sharing a link |
-| What happens | Writes `~/.cache/diff-review/<repo>-<range>.html` and opens it in your browser | Publishes the same page as a private Artifact and opens the link |
+| What happens | Writes `~/.cache/diff-review/<repo>-<range>.html`, serves it locally and opens it in your browser (with the feedback loop) | Publishes the same page as a private Artifact and opens the link |
 | Your code | Stays on your machine | Is uploaded to a private page on claude.ai; only you can open it until you share it |
 
 A phone can't open a local file, so for the phone use remote. Remote needs a Claude Code setup with the Artifact tool.

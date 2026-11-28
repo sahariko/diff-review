@@ -188,7 +188,7 @@ def render_file(pre, i, f):
         f'<div class="view-unified">{"".join(unified)}</div><div class="view-split">{"".join(split)}</div>')
     badge = f'<em class="st {f["status"]}">{f["status"]}</em>' if f["status"] != "modified" else ""
     lang = name.rpartition(".")[2].lower() if "." in name else ""
-    return f"""<details class="file" id="{pre}{i}" data-quiet="{int(quiet)}" data-lang="{e(lang)}"{"" if quiet else " open"}>
+    return f"""<details class="file" id="{pre}{i}" data-quiet="{int(quiet)}" data-path="{e(f["path"])}" data-lang="{e(lang)}"{"" if quiet else " open"}>
 <summary><span class="fname"><span class="dir">{e(d + "/") if d else ""}</span><b>{e(name)}</b>{badge}</span>
 <span class="stat"><i class="a">+{f["add"]}</i> <i class="d">−{f["del"]}</i></span></summary>
 <div class="code">{body}</div></details>"""
@@ -199,7 +199,7 @@ notes = json.load(open(args.notes)) if args.notes else {}
 
 
 def load_repo_config():
-    """<repo>/.diff-review.json: optional, committed per-repo `collapse` / `expand` globs."""
+    """<repo>/.diff-review.json: optional, committed per-repo `collapse` / `expand` globs (and `onApprove`, read by review_server.py)."""
     path = os.path.join(args.repo, ".diff-review.json")
     if not os.path.isfile(path):
         return {}
@@ -213,6 +213,8 @@ def load_repo_config():
     for key in ("collapse", "expand"):
         if not isinstance(cfg.get(key, []), list):
             sys.exit(f"{path}: `{key}` must be a list of globs")
+    if not isinstance(cfg.get("onApprove", ""), str):
+        sys.exit(f"{path}: `onApprove` must be a string (an instruction for Claude)")
     return cfg
 
 

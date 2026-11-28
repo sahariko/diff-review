@@ -7,7 +7,7 @@ description: Use when the user wants to review code changes in a readable page i
 
 Builds a self-contained HTML page for reviewing a git diff: a table of contents, a short guide to the change, before/after screenshots when the UI changed, and the diff itself. One column with unified diffs on a phone, a Unified/Split toggle at 900px and wider (unified is the default).
 
-Crit and Plannotator were tried for this and don't work on a phone (hover-only comment buttons, localhost-only server). This page is read-only; the user sends feedback in chat.
+Crit and Plannotator were tried for this and don't work on a phone (hover-only comment buttons, localhost-only server). On desktop (local mode) the page runs a feedback loop instead: the user comments on lines, Claude replies and fixes, the user resolves or approves (see Feedback loop). The phone and remote page stays read-only; feedback goes through chat.
 
 `<skill-dir>` is the "Base directory for this skill" shown when this skill loads. Scripts need Python 3 and git; screenshots also need Node 18+.
 
@@ -15,7 +15,7 @@ Crit and Plannotator were tried for this and don't work on a phone (hover-only c
 
 1. **Pick the range.** Default is the whole branch: run `bash <skill-dir>/scripts/default-range.sh` in the repo (merge-base with the default branch to `HEAD`; the last commit when already on the default branch). If the user names a commit, a count ("last 3 commits") or a range, use that instead. Only uncommitted work: pass `HEAD..HEAD` and read the Uncommitted tab (`git add -N` new files first so they show). State the range you chose. For a range ending in `HEAD` the first scope tab shows everything since the base: the commits plus staged and unstaged edits (the diff of the base against the working tree).
 2. **Read the diff yourself** (`git diff <range>`) before writing the notes. The guide is your judgment, so write it from the real code, including callers or validation outside the diff when a risk depends on them.
-3. **Write `notes.json`** in the scratchpad (schema below). Before that, work out what this project treats as noise: read the test, e2e and story config that exists (`playwright.config.*` `testDir`, `cypress.config.*` `specPattern`, `.storybook/main.*` `stories`, jest/vitest `testMatch`/`include`, `.gitattributes` `linguist-generated`, `CODEOWNERS`, the folder layout) and list the diff files they cover as `collapse` globs. The built-in name guesses only cover common conventions; project config wins. Use `expand` for helpers the guesses would wrongly fold. The renderer also reads an optional `<repo>/.diff-review.json` with the same `collapse` / `expand` keys (applied before `notes.json`, which adds to it; `expand` still wins). When you work out project globs and the repo has no such file, suggest committing them to `.diff-review.json` so every review page folds them, even without a `notes.json`.
+3. **Write `notes.json`** in the scratchpad (schema below). Before that, work out what this project treats as noise: read the test, e2e and story config that exists (`playwright.config.*` `testDir`, `cypress.config.*` `specPattern`, `.storybook/main.*` `stories`, jest/vitest `testMatch`/`include`, `.gitattributes` `linguist-generated`, `CODEOWNERS`, the folder layout) and list the diff files they cover as `collapse` globs. The built-in name guesses only cover common conventions; project config wins. Use `expand` for helpers the guesses would wrongly fold. The renderer also reads an optional `<repo>/.diff-review.json` with the same `collapse` / `expand` keys (applied before `notes.json`, which adds to it; `expand` still wins). The same file can hold `onApprove`, a plain-English instruction Claude follows when the reviewer approves in feedback mode (see Feedback loop); `~/.diff-review.json` can hold a global one. When you work out project globs and the repo has no such file, suggest committing them to `.diff-review.json` so every review page folds them, even without a `notes.json`.
 4. **Screenshot gate (never skipped).** Run `git diff --name-only <range>` and check the list: if any file is a style (`.css`, `.scss`, `.sass`, `.less`, CSS-in-JS or theme/token files), a view component (`.tsx`, `.jsx`, `.vue`, `.svelte`), a template, or a story, the diff changes how something looks and you capture before/after screenshots as part of this task, without asking. Start with `preflight.sh`. If no file matches, write "no visual files in the diff" in the reply's Screenshots line. See Screenshots.
 5. **Render** to the path for the mode (see Modes). Add `--standalone` in local mode so the file is a complete HTML document; omit it for remote:
    ```bash
@@ -32,13 +32,29 @@ Crit and Plannotator were tried for this and don't work on a phone (hover-only c
 |---|---|---|
 | Use when | The user is at the machine, or says local, private, or not to upload | The user wants it on a phone, wants a link, or wants to share it |
 | Output | `~/.cache/diff-review/<repo>-<range>.html` with `--standalone` (create the folder; the file is self-contained) | Scratchpad `review.html` |
-| Deliver | `bash <skill-dir>/scripts/open.sh <file>` opens it in the default browser | Publish with the Artifact tool, reusing the same `file_path` (or earlier `url`) per review so the link stays; `icon: "code"` on first publish; then Artifact `action: "open"` on the URL |
+| Deliver | Start the feedback server and open its URL (see Feedback loop) | Publish with the Artifact tool, reusing the same `file_path` (or earlier `url`) per review so the link stays; `icon: "code"` on first publish; then Artifact `action: "open"` on the URL |
 | Where the code goes | Stays on this machine | Uploaded to a private Artifact on claude.ai |
 | Fonts | Falls back to system fonts offline | Google Fonts |
 
 - If the mode is unclear, use **local** and offer remote in one line. Never publish without the user asking for a phone view, a link or sharing.
 - Remote with no way to open a browser here: put the link first in the reply. Local with no opener found: print the file path.
 - A phone cannot open a local file. If the user wants the phone view later, render again in remote mode.
+
+## Feedback loop (local mode)
+
+Local mode is always a loop, not a file you hand over. Replies and fixes are your job; the user only comments, resolves and approves.
+
+1. Render with `--standalone` as usual, then start the server and open it (keep `SERVER_URL` and `SERVER_PID`):
+   ```bash
+   bash <skill-dir>/scripts/serve.sh start --ready-path /state \
+     --cmd "python3 <skill-dir>/scripts/review_server.py --page <out>.html --repo $PWD --port {port}"
+   ```
+   Open `SERVER_URL` in the browser (`open <url>` on macOS, `xdg-open` elsewhere), then tell the user it's up.
+2. Wait for the user: run `bash <skill-dir>/scripts/await_review.sh <SERVER_URL>` **in the background**. It returns when they hit Send or Approve, with JSON `{approved, threads}`; `threads` holds the open ones (`id`, `path`, `line`, `code`, `messages`).
+3. `approved: true` means the review is over: `serve.sh stop <SERVER_PID>`. If the JSON has `onApprove`, that is the instruction for what to do next; do it and report what you did. It already resolved the order: a one-time override typed at approve time, else the repo's `.diff-review.json`, else the global `~/.diff-review.json` (`source` says which). Without it, just say it was approved. Otherwise, for **every** open thread: read the code, fix it or decide not to, then `bash <skill-dir>/scripts/reply.sh <SERVER_URL> <id> "what you changed, or why not"`. A comment never goes unanswered, even a "no, because". That reply marks the thread *addressed*; only the user resolves it, and a user reply reopens it.
+4. If code changed, re-render to the **same** `--out` file (the open page reloads itself and keeps the threads, following moved lines), then go back to step 2.
+
+The server binds 127.0.0.1 only. Remote mode never starts it.
 
 ## notes.json
 
@@ -98,7 +114,8 @@ Start every server through `serve.sh`, never directly or with a bare `&`: it run
 
 ## Limits
 
-- Read-only. Comments go through chat; apply requested changes yourself, then re-render to the same URL.
+- Remote and phone pages are read-only. Comments go through chat; apply requested changes yourself, then re-render to the same URL.
+- Feedback mode: comments sit on added or unchanged lines (new-file line numbers), not deleted ones. Threads live in the server's memory, so they are gone when it stops.
 - Renders a snapshot, not a live view. Re-run after new commits.
 - Binary files show as "binary file". Diffs use 4 lines of context.
 - Remote mode only: the artifact is private; others cannot open it until the user shares it from the page's Share menu.

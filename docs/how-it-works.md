@@ -10,6 +10,10 @@ skills/diff-review/
     shoot.cjs           one Playwright screenshot of a URL or element
     base-worktree.sh    check out the "before" commit, clean up afterwards
     serve.sh            run Storybook or a dev server so it is always stopped
+    review_server.py    desktop feedback loop: comment threads, Send/Approve, serves the page
+    feedback.js, .css   the comment UI, injected by the server only
+    await_review.sh     block until the reviewer hits Send or Approve
+    reply.sh            post Claude's reply to a comment thread
     open.sh             open a file in the default browser (WSL, Linux, macOS)
     default-range.sh    the default range to review
 ```

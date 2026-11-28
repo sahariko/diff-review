@@ -103,4 +103,38 @@ curl -sf "$(echo "$out" | sed -n 's/^SERVER_URL=//p')/" >/dev/null
 bash "$serve" stop "$(echo "$out" | sed -n 's/^SERVER_PID=//p')"
 sleep 1
 ! curl -s -o /dev/null --max-time 2 "$(echo "$out" | sed -n 's/^SERVER_URL=//p')"
+# feedback server: comment -> send -> wait -> reply -> resolve -> approve
+sc="$here/skills/diff-review/scripts"
+grep -q 'data-path="a.txt"' out.html
+export DIFF_REVIEW_GLOBAL_CONFIG="$tmp/global.json"   # never touch the real ~/.config
+out=$(bash "$serve" start --cmd "python3 $sc/review_server.py --page $PWD/out.html --repo $PWD --port {port}" --ready-path /state --watch-pid $$)
+u=$(echo "$out" | sed -n 's/^SERVER_URL=//p'); pid=$(echo "$out" | sed -n 's/^SERVER_PID=//p')
+curl -sf "$u/" | grep -q 'fb-bar'                                 # feedback UI injected into the page
+! grep -q 'fb-bar' out.html                                       # the file on disk stays read-only
+post() { curl -sf -H 'Content-Type: application/json' -d "$2" "$u$1"; }
+post /comment '{"path":"a.txt","line":2,"code":"TWO","text":"why caps?"}' | grep -q '"t1"'
+! post /approve '{}' >/dev/null 2>&1                              # open thread blocks approve
+post /send '{}' >/dev/null
+bash "$sc/await_review.sh" "$u" | grep -q '"why caps?"'
+! curl -s -H 'Content-Type: text/plain' -d '{}' "$u/send" | grep -q ok   # needs json content type
+[ "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.test' "$u/state")" = 403 ]
+post /edit '{"id":"t1","index":0,"text":"why caps, really?"}' | grep -q 'really'
+! post /edit '{"id":"t1","index":1,"text":"x"}' >/dev/null 2>&1        # only user messages are editable
+bash "$sc/reply.sh" "$u" t1 "kept, it is a constant" >/dev/null
+curl -sf "$u/state" | grep -q '"status": "addressed"'
+post /resolve '{"id":"t1","resolved":true}' | grep -q resolved
+printf '{"collapse":["x/**"]}' > .diff-review.json
+post /config '{"scope":"repo","onApprove":"commit and push"}' | grep -q 'commit and push'   # the UI's save keeps other keys
+grep -q '"collapse"' .diff-review.json && grep -q 'commit and push' .diff-review.json
+printf '{bad' > .diff-review.json
+! post /config '{"scope":"repo","onApprove":"x"}' >/dev/null 2>&1; grep -q '{bad' .diff-review.json   # never clobbers a broken file
+rm .diff-review.json
+post /config '{"scope":"repo","onApprove":""}' >/dev/null; [ ! -e .diff-review.json ]   # clearing nothing creates no file
+post /config '{"scope":"global","onApprove":"Ship it"}' >/dev/null
+curl -sf "$u/state" | grep -q '"source": "global"'                 # global applies when the repo sets none
+printf '{"onApprove":"commit and push"}' > .diff-review.json       # repo beats global, re-read at approve time
+curl -sf "$u/state" | grep -q '"source": "repo"'
+post /approve '{"onApprove":"just this once"}' >/dev/null           # one-time override beats both
+bash "$sc/await_review.sh" "$u" | grep -q '"onApprove": "just this once"'
+bash "$serve" stop "$pid"
 echo "ok"

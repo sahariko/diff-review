@@ -37,7 +37,15 @@ A repo can commit `.diff-review.json` at its root (the `--repo` directory) with 
 { "collapse": ["e2e/**", "**/*.stories.tsx"], "expand": ["src/test-utils/**"] }
 ```
 
-The file is optional; invalid JSON stops the renderer with a message naming the file. Precedence: built-in name guesses, then `.diff-review.json`, then `notes.json` (its globs are added to the file's), and `expand` wins over `collapse` across all of them. No other keys are read.
+`onApprove` is a plain-English instruction for Claude, used by the desktop feedback mode. When the reviewer clicks Approve, Claude gets the line back and does it, for example `"Commit the fixes, push the branch and open a PR."`. It is not a command that runs on its own, so Claude may ask before anything risky. It is re-read on every approve, and the approve card shows it. Without it, Approve only ends the review.
+
+Three places, strongest first: a **one-time override** typed in the page's Approve menu (the ▾ next to Approve; nothing is saved), the repo's `.diff-review.json`, then a **global** `~/.diff-review.json` with the same `onApprove` key (set `DIFF_REVIEW_GLOBAL_CONFIG` to use another path). The page's **On approve…** button edits the repo and global ones.
+
+```json
+{ "onApprove": "Commit the fixes with a clear message, push the branch, and open a PR with the create-pr skill." }
+```
+
+The file is optional; invalid JSON stops the renderer with a message naming the file. Precedence: built-in name guesses, then `.diff-review.json`, then `notes.json` (its globs are added to the file's), and `expand` wins over `collapse` across all of them. `collapse` and `expand` are the only keys the renderer reads; `onApprove` is read by the feedback server.
 
 Every key is optional. With no notes, the page has just the contents, screenshots and diff.
 
