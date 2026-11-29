@@ -31,8 +31,26 @@
   document.body.appendChild(bar);
   send.onclick = function () { post("/send"); };
   approve.onclick = function () { post("/approve"); };
-  function chip(n, label, kind) {
-    var c = h("span", "fb-chip " + kind);
+  // Click a chip to jump to the next thread with that status, opening its file if needed.
+  var jumps = {};
+  function jump(status) {
+    var all = Array.prototype.filter.call(document.querySelectorAll('.fb-thread[data-status="' + status + '"]'), function (el) {
+      var v = el.closest(".view-split, .view-unified");
+      return !v || getComputedStyle(v).display !== "none";
+    });
+    if (!all.length) return;
+    var el = all[(jumps[status] = ((jumps[status] || 0) % all.length) + 1) - 1];
+    var d = el.closest("details.file");
+    if (d) d.open = true;
+    requestAnimationFrame(function () {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.classList.remove("fb-flash"); void el.offsetWidth; el.classList.add("fb-flash");
+    });
+  }
+  function chip(n, label, kind, status) {
+    var c = h("button", "fb-chip " + kind);
+    c.type = "button"; c.disabled = !n; c.title = n ? "Jump to the next " + label + " comment" : "";
+    c.onclick = function () { jump(status); };
     c.append(h("i"), h("b", null, String(n)), document.createTextNode(" " + label));
     return c;
   }
@@ -72,20 +90,16 @@
     document.querySelectorAll("details.file[data-path]").forEach(function (d) {
       var sm = d.querySelector("summary"), b = sm.querySelector(".fb-rev");
       if (!b) {
-        b = h("button", "fb-btn small fb-rev");
-        b.type = "button";
-        b.onclick = function (ev) {
-          ev.preventDefault(); ev.stopPropagation(); // inside <summary>: don't toggle the file
-          var path = d.getAttribute("data-path");
-          post("/reviewed", { path: path, hash: (state.reviewed || {})[path] === sig(d) ? null : sig(d) });
-        };
+        b = h("input", "fb-rev");
+        b.type = "checkbox"; b.title = "Reviewed";
+        b.onclick = function (ev) { ev.stopPropagation(); }; // inside <summary>: don't toggle the file
+        b.onchange = function () { post("/reviewed", { path: d.getAttribute("data-path"), hash: b.checked ? sig(d) : null }); };
         sm.append(b);
       }
       var done = (state.reviewed || {})[d.getAttribute("data-path")] === sig(d);
+      if (done && !d.classList.contains("fb-reviewed")) d.open = false; // fold when it becomes reviewed; reopening by hand sticks
       d.classList.toggle("fb-reviewed", done);
-      b.textContent = done ? "✓ Reviewed" : "Mark reviewed";
-      if (done && !d.hasAttribute("data-fb-seen")) d.open = false; // collapse once, on first sight
-      d.toggleAttribute("data-fb-seen", true);
+      b.checked = done;
     });
   }
 
@@ -121,8 +135,10 @@
     return d;
   }
 
+  var seen = {};
   function threadEl(t) {
-    var el = h("div", "fb-thread");
+    var el = h("div", "fb-thread" + (seen[t.id] ? "" : " fb-new"));
+    seen[t.id] = 1;
     el.setAttribute("data-status", t.status);
     var head = h("div", "fb-head");
     head.append(h("span", "fb-st", t.status),
@@ -236,7 +252,7 @@
     cfg.title = state.onApprove ? "On approve (" + state.source + "): " + state.onApprove : "Nothing configured: Approve just ends the review";
     cfg.classList.toggle("set", !!state.onApprove);
     if (state.approved && !celebrated) celebrate(state.onApprove, state.threads.length, state.threads.reduce(function (n, t) { return n + t.messages.filter(function (m) { return m.by === "claude"; }).length; }, 0));
-    chips.replaceChildren(chip(open, "open", "open"), chip(addr, "addressed", "addr"), chip(done, "resolved", "done"));
+    chips.replaceChildren(chip(open, "open", "open", "open"), chip(addr, "addressed", "addr", "addressed"), chip(done, "resolved", "done", "resolved"));
     hint.textContent = state.approved ? "Approved. Claude has been told; you can close this tab."
       : state.sent ? "Sent. Waiting for Claude…"
       : open ? "Send your comments, or answer them yourself. Approve unlocks when none are open."

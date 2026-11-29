@@ -29,7 +29,9 @@
 body { padding-bottom: 120px; }
 .fb-sum { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .fb-chips { display: flex; gap: 14px; font-size: 13px; font-weight: 500; color: var(--muted); }
-.fb-chip { display: inline-flex; align-items: center; gap: 6px; }
+.fb-chip { display: inline-flex; align-items: center; gap: 6px; font: inherit; color: inherit; background: none; border: 0; padding: 2px 6px; margin: -2px -6px; border-radius: 6px; cursor: pointer; transition: background .15s; }
+.fb-chip:hover:not(:disabled) { background: var(--hunk-bg); }
+.fb-chip:disabled { cursor: default; }
 .fb-chip b { color: var(--fg); font-weight: 700; }
 .fb-chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .fb-chip.open i { background: var(--fb-amber); } .fb-chip.addr i { background: var(--accent); }
@@ -107,7 +109,22 @@ body { padding-bottom: 120px; }
 .fb-pop h3 { margin: 0 0 4px; font-size: 15px; color: var(--fg); letter-spacing: 0; text-transform: none; }
 .fb-field { display: flex; flex-direction: column; gap: 4px; }
 
-.fb-rev { margin-left: 10px; }
-details.file.fb-reviewed > summary .fb-rev { color: var(--accent); border-color: var(--accent); }
+.fb-rev { margin: 0 0 0 10px; width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; vertical-align: middle; }
+details.file > summary .fname { transition: opacity .25s; }
 details.file.fb-reviewed > summary .fname { opacity: .6; }
+
+/* Motion */
+html { scroll-behavior: smooth; }
+.fb-thread { transition: opacity .25s, box-shadow .25s, border-color .25s; }
+.fb-thread.fb-new, .fb-composer { animation: fb-in .25s ease-out; }
+.fb-thread.fb-flash { animation: fb-flash 1.4s ease-out; }
+.fb-st { transition: color .25s; }
+.fb-bar { transition: width .3s, padding .3s; }
+@keyframes fb-in { from { opacity: 0; transform: translateY(-6px); } }
+@keyframes fb-flash { 0%, 40% { border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 35%, transparent); } }
+/* Smooth open/close of file sections (Chrome 131+; elsewhere they just snap) */
+details.file { interpolate-size: allow-keywords; }
+details.file::details-content { height: 0; overflow: clip; transition: height .28s ease, content-visibility .28s allow-discrete; }
+details.file[open]::details-content { height: auto; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .fb-thread, .fb-composer, details.file::details-content { animation: none !important; transition: none !important; } }
 .fb-busy .num { cursor: default; }
