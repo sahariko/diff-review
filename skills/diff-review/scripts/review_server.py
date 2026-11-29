@@ -6,6 +6,7 @@ usage: review_server.py --page FILE --port N [--repo DIR]        (start it throu
 
 GET  /          the page + feedback.css/js          GET /state  {threads, sent, approved, rev}
 GET  /wait      blocks until Send or Approve, then {approved, threads: [open threads], onApprove?: instruction for Claude}
+                ?timeout=<s> returns {"waiting": true} after s seconds with nothing to report (the wake is kept)
 POST /comment {path,line,code,text}   /edit {id,index,text}   /reply {id,text,by: user|claude}   /resolve {id,resolved}
 POST /config {scope: repo|global, onApprove}   writes <repo>/.diff-review.json or the global file (empty removes it)
 POST /send (needs an open thread)     /approve {onApprove?} (refused while any thread is open; onApprove is a one-time override)
@@ -109,8 +110,11 @@ class H(BaseHTTPRequestHandler):
             with cond:
                 return self.reply(200, state())
         if p == "/wait":
+            q = self.path.partition("?")[2]
+            limit = next((float(v) for k, _, v in (kv.partition("=") for kv in q.split("&")) if k == "timeout"), None)
             with cond:
-                cond.wait_for(lambda: S["wake"])
+                if not cond.wait_for(lambda: S["wake"], timeout=limit):
+                    return self.reply(200, {"waiting": True})
                 payload = {"approved": S["approved"], "threads": open_threads()}
                 if S["approved"]:
                     payload["onApprove"], payload["source"] = on_approve()

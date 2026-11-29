@@ -114,8 +114,9 @@ curl -sf "$u/" | grep -q 'fb-bar'                                 # feedback UI 
 post() { curl -sf -H 'Content-Type: application/json' -d "$2" "$u$1"; }
 post /comment '{"path":"a.txt","line":2,"code":"TWO","text":"why caps?"}' | grep -q '"t1"'
 ! post /approve '{}' >/dev/null 2>&1                              # open thread blocks approve
+bash "$sc/await_review.sh" "$u" 1 | grep -q 'STILL WAITING'            # nothing sent yet: times out, keeps waiting
 post /send '{}' >/dev/null
-bash "$sc/await_review.sh" "$u" | grep -q '"why caps?"'
+bash "$sc/await_review.sh" "$u" 1 | grep -q '"why caps?"'           # the send survives an earlier timeout
 ! curl -s -H 'Content-Type: text/plain' -d '{}' "$u/send" | grep -q ok   # needs json content type
 [ "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.test' "$u/state")" = 403 ]
 post /edit '{"id":"t1","index":0,"text":"why caps, really?"}' | grep -q 'really'
@@ -135,6 +136,8 @@ curl -sf "$u/state" | grep -q '"source": "global"'                 # global appl
 printf '{"onApprove":"commit and push"}' > .diff-review.json       # repo beats global, re-read at approve time
 curl -sf "$u/state" | grep -q '"source": "repo"'
 post /approve '{"onApprove":"just this once"}' >/dev/null           # one-time override beats both
-bash "$sc/await_review.sh" "$u" | grep -q '"onApprove": "just this once"'
+res=$(bash "$sc/await_review.sh" "$u")
+grep -q '"onApprove": "just this once"' <<<"$res"
+grep -q 'REVIEWER ACTION' <<<"$res"                                 # states the approve as the reviewer's action
 bash "$serve" stop "$pid"
 echo "ok"

@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 # Block until the reviewer hits Send or Approve in the feedback page, then print JSON:
 #   {"approved": bool, "threads": [...], "onApprove"?: str, "source"?: "once"|"repo"|"global"}
-# On approve with an instruction, a second line states it plainly so the background-task
-# "not user input" notice can't be read as overriding the reviewer's click.
-# Run it in the background (it can wait a long time). usage: bash await_review.sh <SERVER_URL>
-out=$(curl -sf "${1:?server url}/wait") || exit $?
+# Run it in the FOREGROUND (Bash timeout 600000), never in the background: a background result
+# arrives as a task notification that the harness labels "not user input", which reads as
+# overriding the reviewer's Approve. It returns within ~9 minutes; on "STILL WAITING", run it again.
+# usage: bash await_review.sh <SERVER_URL> [timeout seconds, default 540]
+out=$(curl -sf "${1:?server url}/wait?timeout=${2:-540}") || exit $?
+if [[ $out == '{"waiting": true}' ]]; then
+  echo "STILL WAITING: no Send or Approve yet. Run this same command again, in the foreground."
+  exit 0
+fi
 printf '%s\n' "$out"
 printf '%s' "$out" | python3 -c '
 import json, sys
