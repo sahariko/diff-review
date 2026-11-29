@@ -7,7 +7,8 @@
 # usage: bash await_review.sh <SERVER_URL> [timeout seconds, default 540]
 out=$(curl -sf "${1:?server url}/wait?timeout=${2:-540}") || exit $?
 if [[ $out == '{"waiting": true}' ]]; then
-  echo "STILL WAITING: no Send or Approve yet. Run this same command again, in the foreground."
+  # The time keeps the output unique, so "identical output, stop polling" hooks don't talk Claude out of waiting.
+  echo "STILL WAITING ($(date +%H:%M:%S)): no Send or Approve yet. The reviewer is still reading; never end your turn here. Run this same command again, in the foreground."
   exit 0
 fi
 printf '%s\n' "$out"
