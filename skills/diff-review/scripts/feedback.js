@@ -62,6 +62,33 @@
     return ln ? Array.prototype.slice.call(lineEls(file, ln)) : [];
   }
 
+  // Content signature of a file view; a "reviewed" mark only holds while it matches.
+  function sig(file) {
+    var s = Array.prototype.map.call(file.querySelectorAll("[data-a] code"), function (c) { return c.textContent; }).join("\n"), x = 5381;
+    for (var i = 0; i < s.length; i++) x = ((x * 33) ^ s.charCodeAt(i)) >>> 0;
+    return x + ":" + s.length;
+  }
+  function markReviewed() {
+    document.querySelectorAll("details.file[data-path]").forEach(function (d) {
+      var sm = d.querySelector("summary"), b = sm.querySelector(".fb-rev");
+      if (!b) {
+        b = h("button", "fb-btn small fb-rev");
+        b.type = "button";
+        b.onclick = function (ev) {
+          ev.preventDefault(); ev.stopPropagation(); // inside <summary>: don't toggle the file
+          var path = d.getAttribute("data-path");
+          post("/reviewed", { path: path, hash: (state.reviewed || {})[path] === sig(d) ? null : sig(d) });
+        };
+        sm.append(b);
+      }
+      var done = (state.reviewed || {})[d.getAttribute("data-path")] === sig(d);
+      d.classList.toggle("fb-reviewed", done);
+      b.textContent = done ? "✓ Reviewed" : "Mark reviewed";
+      if (done && !d.hasAttribute("data-fb-seen")) d.open = false; // collapse once, on first sight
+      d.toggleAttribute("data-fb-seen", true);
+    });
+  }
+
   function btn(label, cls, fn) {
     var b = h("button", "fb-btn " + (cls || ""), label);
     b.type = "button";
@@ -79,7 +106,7 @@
     who.append(h("span", "fb-av", m.by === "claude" ? "C" : "Y"), h("b", null, m.by === "claude" ? "Claude" : "You"), h("time", null, ago(m.at)));
     top.append(who);
     var p = h("p", null, m.text);
-    if (m.by === "user") top.append(btn("Edit", "ghost small", function () {
+    if (m.by === "user") top.append(btn("Delete", "ghost small", function () { post("/delete", { id: t.id, index: i }); }), btn("Edit", "ghost small", function () {
       var f = h("form", "fb-edit"), ta = h("textarea"), row = h("div", "fb-row");
       ta.value = m.text; ta.rows = 3;
       var save = h("button", "fb-btn primary", "Save");
@@ -217,8 +244,15 @@
     send.innerHTML = SEND + "<span></span>";
     send.lastChild.textContent = state.sent && open ? "Send again" : open ? "Send " + open + " comment" + (open > 1 ? "s" : "") : "Send";
     approve.innerHTML = CHECK + "<span>Approve</span>";
-    send.disabled = !open || state.approved; // stays clickable after Send, in case Claude never woke
+    // Sent and waiting for Claude: freeze everything that edits threads until a reply lands.
+    var busy = !!state.sent && open > 0 && !state.approved;
+    send.disabled = !open || state.approved || busy;
     approve.disabled = once.disabled = !!open || state.approved;
+    document.body.classList.toggle("fb-busy", busy);
+    document.querySelectorAll(".fb-slot, .fb-outdated, .fb-composer").forEach(function (n) {
+      n.querySelectorAll("button, textarea").forEach(function (c) { c.disabled = busy; });
+    });
+    markReviewed();
     // The one action that is available is the loud one.
     send.className = "fb-btn big" + (open ? " primary" : "");
     approve.className = "fb-btn big" + (!open && !state.approved ? " primary" : "");
@@ -231,7 +265,7 @@
     var num = ev.target.closest(".num");
     var row = num && num.closest("[data-a]");
     var file = row && row.closest("details.file");
-    if (!row || !file || !file.getAttribute("data-path") || (composer && composer.contains(ev.target))) return;
+    if (document.body.classList.contains("fb-busy") || !row || !file || !file.getAttribute("data-path") || (composer && composer.contains(ev.target))) return;
     var line = +/-L(\d+)$/.exec(row.getAttribute("data-a"))[1];
     if (composer) composer.remove();
     composer = h("form", "fb-composer");

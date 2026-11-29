@@ -106,3 +106,8 @@ body { padding-bottom: 120px; }
 .fb-caret { border-top-left-radius: 0 !important; border-bottom-left-radius: 0 !important; padding-inline: 10px !important; margin-left: -1px; }
 .fb-pop h3 { margin: 0 0 4px; font-size: 15px; color: var(--fg); letter-spacing: 0; text-transform: none; }
 .fb-field { display: flex; flex-direction: column; gap: 4px; }
+
+.fb-rev { margin-left: 10px; }
+details.file.fb-reviewed > summary .fb-rev { color: var(--accent); border-color: var(--accent); }
+details.file.fb-reviewed > summary .fname { opacity: .6; }
+.fb-busy .num { cursor: default; }

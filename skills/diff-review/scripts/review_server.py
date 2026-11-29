@@ -8,6 +8,7 @@ GET  /          the page + feedback.css/js          GET /state  {threads, sent, 
 GET  /wait      blocks until Send or Approve, then {approved, threads: [open threads], onApprove?: instruction for Claude}
                 ?timeout=<s> returns {"waiting": true} after s seconds with nothing to report (the wake is kept)
 POST /comment {path,line,code,text}   /edit {id,index,text}   /reply {id,text,by: user|claude}   /resolve {id,resolved}
+POST /delete {id,index} (own messages; the thread goes with its last one)   /reviewed {path,hash|null}
 POST /config {scope: repo|global, onApprove}   writes <repo>/.diff-review.json or the global file (empty removes it)
 POST /send (needs an open thread)     /approve {onApprove?} (refused while any thread is open; onApprove is a one-time override)
 
@@ -29,7 +30,7 @@ here = os.path.dirname(os.path.abspath(__file__))
 cond = threading.Condition()
 # Global config shared by every repo; the env var lets tests avoid the real home directory.
 GLOBAL = os.environ.get("DIFF_REVIEW_GLOBAL_CONFIG") or os.path.expanduser("~/.diff-review.json")
-S = {"threads": [], "sent": False, "approved": False, "wake": False, "override": None}
+S = {"threads": [], "sent": False, "approved": False, "wake": False, "override": None, "next": 0, "reviewed": {}}
 
 
 def now():
@@ -64,7 +65,7 @@ def on_approve():
 def state():
     return {"threads": S["threads"], "sent": S["sent"], "approved": S["approved"], "rev": os.path.getmtime(args.page),
             "onApprove": on_approve()[0], "source": on_approve()[1], "repoApprove": read_approve("repo"), "globalApprove": read_approve("global"),
-            "hasRepo": bool(args.repo)}
+            "hasRepo": bool(args.repo), "reviewed": S["reviewed"]}
 
 
 def thread(tid):
@@ -144,7 +145,8 @@ class H(BaseHTTPRequestHandler):
         if p == "/comment":
             if not text or not isinstance(body.get("path"), str) or not isinstance(body.get("line"), int):
                 return 400, {"error": "need path, line, text"}
-            t = {"id": f"t{len(S['threads']) + 1}", "path": body["path"], "line": body["line"],
+            S["next"] += 1  # a counter, not len(): deleted threads must not free their ids
+            t = {"id": f"t{S['next']}", "path": body["path"], "line": body["line"],
                  "code": str(body.get("code", "")), "status": "open", "messages": [{"by": "user", "text": text, "at": now()}]}
             S["threads"].append(t)
             return 200, t
@@ -157,6 +159,28 @@ class H(BaseHTTPRequestHandler):
             if t["status"] == "addressed":  # Claude answered the old wording
                 t["status"] = "open"
             return 200, t
+        if p == "/delete":
+            t = thread(body.get("id"))
+            i = body.get("index")
+            if not t or not isinstance(i, int) or not 0 <= i < len(t["messages"]) or t["messages"][i]["by"] != "user":
+                return 400, {"error": "can only delete your own messages"}
+            del t["messages"][i]
+            if not any(m["by"] == "user" for m in t["messages"]):
+                S["threads"].remove(t)  # no comment left: the thread goes too
+            elif t["status"] != "resolved":
+                t["status"] = "addressed" if t["messages"][-1]["by"] == "claude" else "open"
+            if not open_threads():
+                S["sent"] = False  # nothing left for Claude to answer
+            return 200, {"ok": True}
+        if p == "/reviewed":
+            # hash identifies the file's content; the page treats a mismatch as "changed since reviewed"
+            if not isinstance(body.get("path"), str):
+                return 400, {"error": "need path"}
+            if isinstance(body.get("hash"), str):
+                S["reviewed"][body["path"]] = body["hash"]
+            else:
+                S["reviewed"].pop(body["path"], None)
+            return 200, {"ok": True}
         if p in ("/reply", "/resolve"):
             t = thread(body.get("id"))
             if not t:

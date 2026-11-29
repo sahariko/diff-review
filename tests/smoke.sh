@@ -121,6 +121,15 @@ bash "$sc/await_review.sh" "$u" 1 | grep -q '"why caps?"'           # the send s
 [ "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.test' "$u/state")" = 403 ]
 post /edit '{"id":"t1","index":0,"text":"why caps, really?"}' | grep -q 'really'
 ! post /edit '{"id":"t1","index":1,"text":"x"}' >/dev/null 2>&1        # only user messages are editable
+post /comment '{"path":"a.txt","line":3,"code":"x","text":"tmp"}' | grep -q '"t2"'
+post /delete '{"id":"t2","index":0}' >/dev/null
+post /comment '{"path":"a.txt","line":3,"code":"x","text":"tmp"}' | grep -q '"t3"'   # ids are not reused
+post /delete '{"id":"t3","index":0}' >/dev/null
+! curl -sf "$u/state" | grep -q '"t3"'                              # deleting the last comment removes the thread
+post /reviewed '{"path":"a.txt","hash":"h1"}' >/dev/null
+curl -sf "$u/state" | grep -q '"a.txt": "h1"'
+post /reviewed '{"path":"a.txt","hash":null}' >/dev/null
+! curl -sf "$u/state" | grep -q '"a.txt": "h1"'
 bash "$sc/reply.sh" "$u" t1 "kept, it is a constant" >/dev/null
 curl -sf "$u/state" | grep -q '"status": "addressed"'
 post /resolve '{"id":"t1","resolved":true}' | grep -q resolved
