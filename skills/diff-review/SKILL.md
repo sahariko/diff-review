@@ -32,7 +32,7 @@ Crit and Plannotator were tried for this and don't work on a phone (hover-only c
 |---|---|---|
 | Use when | The user is at the machine, or says local, private, or not to upload | The user wants it on a phone, wants a link, or wants to share it |
 | Output | `~/.cache/diff-review/<repo>-<range>.html` with `--standalone` (create the folder; the file is self-contained) | Scratchpad `review.html` |
-| Deliver | Start the feedback server and open its URL (see Feedback loop) | Publish with the Artifact tool, reusing the same `file_path` (or earlier `url`) per review so the link stays; `icon: "code"` on first publish; then Artifact `action: "open"` on the URL |
+| Deliver | ALWAYS start the feedback server and open its URL (see Feedback loop); never open the file directly | Publish with the Artifact tool, reusing the same `file_path` (or earlier `url`) per review so the link stays; `icon: "code"` on first publish; then Artifact `action: "open"` on the URL |
 | Where the code goes | Stays on this machine | Uploaded to a private Artifact on claude.ai |
 | Fonts | Falls back to system fonts offline | Google Fonts |
 
@@ -42,7 +42,7 @@ Crit and Plannotator were tried for this and don't work on a phone (hover-only c
 
 ## Feedback loop (local mode)
 
-Local mode is always a loop, not a file you hand over. Replies and fixes are your job; the user only comments, resolves and approves.
+Local mode is always a loop, not a file you hand over. **ALWAYS start the server and open its URL, never `open` the HTML file directly.** The only exception is a phone or remote page, which stays read-only. Replies and fixes are your job; the user only comments, resolves and approves.
 
 1. Render with `--standalone` as usual, then start the server and open it (keep `SERVER_URL` and `SERVER_PID`):
    ```bash
