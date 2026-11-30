@@ -109,7 +109,7 @@ body { padding-bottom: 120px; }
 .fb-pop h3 { margin: 0 0 4px; font-size: 15px; color: var(--fg); letter-spacing: 0; text-transform: none; }
 .fb-field { display: flex; flex-direction: column; gap: 4px; }
 
-.fb-rev { margin: 0 0 0 10px; width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; vertical-align: middle; }
+.fb-rev { margin: 0; width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; vertical-align: middle; }
 details.file > summary .fname { transition: opacity .25s; }
 details.file.fb-reviewed > summary .fname { opacity: .6; }
 
@@ -128,3 +128,8 @@ details.file::details-content { height: 0; overflow: clip; transition: height .2
 details.file[open]::details-content { height: auto; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .fb-thread, .fb-composer, details.file::details-content { animation: none !important; transition: none !important; } }
 .fb-busy .num { cursor: default; }
+
+/* Extra children in a space-between row would spread out; push the right-hand group over instead */
+details.file > summary .stat { margin-left: auto; }
+.fb-m-top .fb-who + * { margin-left: auto; }
+.fb-m-top { gap: 6px; }
