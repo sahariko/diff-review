@@ -269,6 +269,7 @@
       n.querySelectorAll("button, textarea").forEach(function (c) { c.disabled = busy; });
     });
     markReviewed();
+    favicon(busy ? "#facc15" : addr && !state.approved ? "#22c55e" : null);
     // The one action that is available is the loud one.
     send.className = "fb-btn big" + (open ? " primary" : "");
     approve.className = "fb-btn big" + (!open && !state.approved ? " primary" : "");
@@ -303,6 +304,15 @@
     (row.closest(".pair") || row).after(composer);
     ta.focus();
   });
+
+  // Site icon; a dot marks the state: yellow = sent, waiting for Claude, green = Claude replied.
+  var ICON = "<rect width='28' height='28' rx='6' fill='#1f2430'/><path d='M9 8v8M5 12h8' stroke='#4ade80' stroke-width='2.5' stroke-linecap='round'/><path d='M16 18h8' stroke='#f87171' stroke-width='2.5' stroke-linecap='round'/>";
+  function favicon(dot) {
+    var l = document.querySelector("link[rel=icon]") || document.head.appendChild(h("link"));
+    l.rel = "icon";
+    l.href = "data:image/svg+xml," + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'>" + ICON +
+      (dot ? "<circle cx='25' cy='25' r='6.5' fill='" + dot + "' stroke='#fff' stroke-width='1.5'/>" : "") + "</svg>");
+  }
 
   function poll(force) {
     fetch("/state").then(function (r) { return r.json(); }).then(function (s) {

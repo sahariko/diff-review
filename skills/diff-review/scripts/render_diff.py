@@ -379,6 +379,7 @@ JS = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "diff.js")).r
 HLJS = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "highlight.min.js")).read()
 
 page = f"""<title>{e(repo_name)} · {e(branch_name)}</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='28' height='28' rx='6' fill='%231f2430'/><path d='M9 8v8M5 12h8' stroke='%234ade80' stroke-width='2.5' stroke-linecap='round'/><path d='M16 18h8' stroke='%23f87171' stroke-width='2.5' stroke-linecap='round'/></svg>">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&display=swap">
 <style>{CSS}</style>
