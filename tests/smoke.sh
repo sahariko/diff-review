@@ -125,6 +125,9 @@ post /comment '{"path":"a.txt","line":3,"code":"x","text":"tmp"}' | grep -q '"t2
 post /delete '{"id":"t2","index":0}' >/dev/null
 post /comment '{"path":"a.txt","line":3,"code":"x","text":"tmp"}' | grep -q '"t3"'   # ids are not reused
 post /delete '{"id":"t3","index":0}' >/dev/null
+post /comment '{"text":"overall: ok?"}' | grep -q '"path": null'   # general comment, no line
+post /delete '{"id":"t4","index":0}' >/dev/null
+! post /comment '{"path":"a.txt","text":"no line"}' >/dev/null 2>&1   # half-anchored is still refused
 ! curl -sf "$u/state" | grep -q '"t3"'                              # deleting the last comment removes the thread
 post /reviewed '{"path":"a.txt","hash":"h1"}' >/dev/null
 curl -sf "$u/state" | grep -q '"a.txt": "h1"'

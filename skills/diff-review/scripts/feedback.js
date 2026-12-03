@@ -127,7 +127,7 @@
       save.type = "submit";
       row.append(btn("Cancel", "ghost", function () { last = ""; poll(true); }), save);
       f.append(ta, row);
-      f.onsubmit = function (ev) { ev.preventDefault(); if (ta.value.trim()) post("/edit", { id: t.id, index: i, text: ta.value }); };
+      f.onsubmit = function (ev) { ev.preventDefault(); if (!ta.value.trim()) return; var v = ta.value; ta.value = ""; post("/edit", { id: t.id, index: i, text: v }); };
       submitOnCmdEnter(ta, f);
       p.replaceWith(f); ta.focus();
     }));
@@ -151,7 +151,7 @@
     b.type = "submit";
     row.append(b);
     f.append(ta, row);
-    f.onsubmit = function (ev) { ev.preventDefault(); if (ta.value.trim()) post("/reply", { id: t.id, by: "user", text: ta.value }); };
+    f.onsubmit = function (ev) { ev.preventDefault(); if (!ta.value.trim()) return; var v = ta.value; ta.value = ""; post("/reply", { id: t.id, by: "user", text: v }); };
     submitOnCmdEnter(ta, f);
     el.append(f);
     return el;
@@ -235,8 +235,11 @@
   function render() {
     document.querySelectorAll(".fb-slot, .fb-outdated").forEach(function (n) { n.remove(); });
     var open = 0, done = 0, addr = 0;
+    var gen = h("div", "fb-slot fb-general"), first = document.querySelector("details.file[data-path]");
+    gen.append(h("h3", null, "General comments"));
     state.threads.forEach(function (t) {
       open += t.status === "open"; addr += t.status === "addressed"; done += t.status === "resolved";
+      if (t.path == null) return gen.append(threadEl(t));
       files(t.path).forEach(function (file) {
         var els = locate(file, t);
         if (els.length) {
@@ -248,6 +251,13 @@
         }
       });
     });
+    var gf = h("form", "fb-reply"), gta = h("textarea"), grow = h("div", "fb-row"), gb = h("button", "fb-btn", "Comment");
+    gta.rows = 2; gta.placeholder = "A comment on the change as a whole…"; gb.type = "submit";
+    grow.append(gb); gf.append(gta, grow);
+    gf.onsubmit = function (ev) { ev.preventDefault(); if (!gta.value.trim()) return; var v = gta.value; gta.value = ""; post("/comment", { text: v }); };
+    submitOnCmdEnter(gta, gf);
+    gen.append(gf);
+    if (first) first.parentNode.insertBefore(gen, first);
     bar.classList.toggle("approved", !!state.approved);
     cfg.title = state.onApprove ? "On approve (" + state.source + "): " + state.onApprove : "Nothing configured: Approve just ends the review";
     cfg.classList.toggle("set", !!state.onApprove);
@@ -311,7 +321,7 @@
     var l = document.querySelector("link[rel=icon]") || document.head.appendChild(h("link"));
     l.rel = "icon";
     l.href = "data:image/svg+xml," + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'>" + ICON +
-      (dot ? "<circle cx='25' cy='25' r='6.5' fill='" + dot + "' stroke='#fff' stroke-width='1.5'/>" : "") + "</svg>");
+      (dot ? "<circle cx='26' cy='26' r='4.5' fill='" + dot + "' stroke='#fff' stroke-width='1'/>" : "") + "</svg>");
   }
 
   function poll(force) {

@@ -133,3 +133,6 @@ details.file[open]::details-content { height: auto; }
 details.file > summary .stat { margin-left: auto; }
 .fb-m-top .fb-who + * { margin-left: auto; }
 .fb-m-top { gap: 6px; }
+
+.fb-general { margin: 0 0 14px; border: 1px solid var(--line); border-radius: 8px; }
+.fb-general > h3 { margin: 0 0 8px; font-size: 13px; color: var(--muted); }

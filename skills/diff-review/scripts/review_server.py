@@ -7,7 +7,7 @@ usage: review_server.py --page FILE --port N [--repo DIR]        (start it throu
 GET  /          the page + feedback.css/js          GET /state  {threads, sent, approved, rev}
 GET  /wait      blocks until Send or Approve, then {approved, threads: [open threads], onApprove?: instruction for Claude}
                 ?timeout=<s> returns {"waiting": true} after s seconds with nothing to report (the wake is kept)
-POST /comment {path,line,code,text}   /edit {id,index,text}   /reply {id,text,by: user|claude}   /resolve {id,resolved}
+POST /comment {path,line,code,text}  (no path/line = general comment)   /edit {id,index,text}   /reply {id,text,by: user|claude}   /resolve {id,resolved}
 POST /delete {id,index} (own messages; the thread goes with its last one)   /reviewed {path,hash|null}
 POST /config {scope: repo|global, onApprove}   writes <repo>/.diff-review.json or the global file (empty removes it)
 POST /send (needs an open thread)     /approve {onApprove?} (refused while any thread is open; onApprove is a one-time override)
@@ -143,10 +143,11 @@ class H(BaseHTTPRequestHandler):
 
     def mutate(self, p, body, text):
         if p == "/comment":
-            if not text or not isinstance(body.get("path"), str) or not isinstance(body.get("line"), int):
-                return 400, {"error": "need path, line, text"}
+            general = body.get("path") is None and body.get("line") is None  # a comment on the change as a whole
+            if not text or not general and (not isinstance(body.get("path"), str) or not isinstance(body.get("line"), int)):
+                return 400, {"error": "need text, and path + line unless it is a general comment"}
             S["next"] += 1  # a counter, not len(): deleted threads must not free their ids
-            t = {"id": f"t{S['next']}", "path": body["path"], "line": body["line"],
+            t = {"id": f"t{S['next']}", "path": body.get("path"), "line": body.get("line"),
                  "code": str(body.get("code", "")), "status": "open", "messages": [{"by": "user", "text": text, "at": now()}]}
             S["threads"].append(t)
             return 200, t
